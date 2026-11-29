@@ -2,54 +2,66 @@
 
 GitHub Issues are the source of truth for actionable work. This file is the maintained roadmap and priority map.
 
+Priority labels below follow the current issue titles. Where the GitHub Project board disagrees, the board is being aligned by the owner (see PR #115).
+
 ## Current phase
 
-**P2 product-quality work is active.**
+**P2 product-quality work is active; the v1.0 plan below is the owner-accepted scope (2026-11-29).**
 
-As of 2026-09-09:
+As of 2026-11-29:
 
-- P1 implementation baseline is complete and stable enough for continued P2 feature work.
-- Production Android identity is `com.mateuszbury.exitcall`.
-- Reboot recovery is implemented and physically verified.
-- Final capability policy is implemented: Notifications required, FSI recommended with CallStyle fallback, exact alarms required only for precise scheduling.
-- #12 scheduler edit/reschedule/cancel is complete via PR #80.
-- #13 Android system ringtone picker is complete via PR #81.
-- #14 privacy-friendly single-phone contact picker is complete via PR #82.
-- #15 phone-number validation/normalization/formatting is complete via PR #83.
-- #58 production Settings foundation + configurable timeout is complete via PR #84.
-- incoming-call termination consistency was hardened in PR #85.
-- #16/#17 Incoming Call layout/slider polish is complete through PR #87.
-- #18 intentional call-flow Back behavior is complete through PR #85.
-- navigation/header consistency and Home Settings gear are complete through PR #86.
-- #20/#22 Active Call controls and route picker are complete; PR #97 connected demo audio to the real communication route and made playback Mute functional.
-- #21 remains in Testing: handset output, Bluetooth ringtone isolation and Mute passed; explicit Phone ↔ Speaker ↔ Bluetooth switching and cleanup still need a recorded device pass.
-- #29 onboarding/demo is complete through merged PR #98: first run includes one demo; Settings tutorial replay ends without another call.
-- #30 production Home dashboard first slice is complete through merged PR #105.
-- #101/#103 Settings information and open-source notices are complete through PR #106.
-- #53 configurable missed-call notification is complete through merged PR #108.
-- #23 is now the decomposed Settings integration tracker; each remaining row has one owning issue.
-- #9 remains the maintained physical regression safety net and release-quality gate, but its stale expectations must be refreshed.
+- The P1 call pipeline baseline is stable on the primary Motorola. Production identity is `com.mateuszbury.exitcall`.
+- Reboot recovery is implemented and physically verified (#10).
+- Capability policy is implemented: Notifications required, FSI recommended with CallStyle fallback, exact alarms only for precise scheduling (#8 still needs its targeted device pass).
+- Scheduler edit/reschedule/cancel (#12), system ringtone picker (#13), single-phone contact picker (#14), phone-number validation (#15) and production Settings with configurable timeout (#58) are complete.
+- Incoming/Active presentation (#16/#17, PR #87), intentional Back behavior (#18, PR #85) and navigation consistency (PR #86) are complete.
+- Active Call controls and routing are complete through #20/#22 and PR #97. #21 was closed on 2026-09-08; its remaining Phone ↔ Speaker ↔ Bluetooth switching/disconnect matrix is carried by TC-050 in the regression suite.
+- Onboarding/demo (#29, PR #98), Home dashboard (#30, PR #105) and Settings information/notices (#101/#103, PR #106) are complete. #54 (EC marker education) was closed on 2026-09-08; marker preservation for future visual variants stays with #36.
+- Missed-call notification after unanswered timeout is complete (#53, PR #108). Resetting a legacy caller after the first-run demo is complete (#110, PR #111).
+- Battery-optimization guidance (#99) is implemented in open PR #112, not yet verified on the device.
+- The physical regression cases now live in [`docs/testing/REGRESSION_SUITE.md`](../testing/REGRESSION_SUITE.md); #9 is the execution record.
+- GitHub Actions CI runs unit tests, lint and a debug build on every PR (#114, PR #115).
+- The 2026-11-29 audit ([`docs/audits/CODE_AUDIT_2026-11-29.md`](../audits/CODE_AUDIT_2026-11-29.md)) filed #116–#122.
 
 Working rule: **one large task or at most two small tasks active at once**.
 
-## Recommended next sequence
+---
 
-Current recommended order:
+## v1.0 release scope — owner-accepted plan (2026-11-29)
 
-`#99 battery-optimization guidance -> #76 custom local audio -> #74 trial/access gating`
+There is no fixed release date. v1.0 ships when the release gate in #78 and the regression gate in `docs/testing/REGRESSION_SUITE.md` pass. Each issue keeps its own acceptance criteria.
 
-Current bounded session (2026-09-09):
+### Order of work
 
-1. #53 is complete through merged PR #108 and physically accepted on the primary device.
-2. Next implementation owner: #99 battery-optimization reliability guidance.
-3. After #99 acceptance, continue with #76 custom local audio, followed by #74 trial/access gating.
+1. **Reliability and capability close-out**
+   - #99 battery-optimization guidance — open PR #112; needs device verification and a rebase onto the CI and call-surface work.
+   - #8 capability UX — implementation complete; close after the targeted device pass (TC-035 to TC-039).
+   - #59 portrait lock — close by verification (TC-041).
+   - #9 regression suite — cases maintained in the repository; record runs in #9.
+   - Call-surface hardening found by the audit: #116 (ending a call reveals ExitCall Home / Recents), #117 (recreation shows a stale Incoming screen), #118 (release logging of caller data), #119 (refused service start loses a scheduled call). Fixed in a PR stacked on #115.
+   - #120 Direct Boot (call due before first unlock) — owner decision; fix may be post-v1.0.
+2. **#28 Google Play policy review — early, before Billing.** FSI expectation, exact-alarm policy, foreground-service type and declarations (see the Play constraints below).
+3. **#122 dependency refresh** — before Billing adds a new dependency.
+4. **Monetization chain**
+   - #121 call-outcome recorder keyed by `callId` (foundation of #74).
+   - #74 local free-call trial and gating.
+   - #75 Google Play Billing and permanent Premium entitlement.
+   - #77 paywall and post-trial purchase flow.
+   - #113 end-to-end validation, trimmed to a core v1.0 subset of about 15 P0 cases; the remaining cases become post-v1.0 extensions.
+5. **#78 release package and Go/No-Go.**
 
-Notes:
+#25 automated tests: only the trial/outcome logic tests (#121/#74) are in v1.0 scope; broader persistence/scheduler coverage continues post-v1.0.
 
-- #23 tracks remaining child issues #31/#34/#75/#76/#99/#100/#102/#104; #53/#101/#103 are complete through PRs #108/#106.
-- #19 is complete after focused system-mode/DND verification.
-- #8 and #59 remain verification/follow-up work and can be folded into normal physical regression sessions.
-- #9 needs a maintenance pass because several old exclusions/expectations became stale after #13/#14/#15/#58 and the final FSI policy.
+### Post-v1.0
+
+#76 custom local audio, #26 full OEM compatibility matrix (v1.0 uses the primary Motorola plus closed-test devices), #33 post-call summary, #34 configurable post-call behavior, #36 visual call variants, #31 localization, #32 localized voice, #100 theme selection, #102 default audio output, #104 local-data controls. Icebox: #40–#43.
+
+### Google Play constraints that shape the plan
+
+- **Closed testing before production.** A personal developer account created after 2023-11-13 must run a closed test with at least 12 testers opted in for at least 14 consecutive days before it can apply for production access; review usually takes up to 7 days ([Play Console Help](https://support.google.com/googleplay/android-developer/answer/14151465)). Start closed testing as soon as a stable release AAB with the core call flow exists (after #74), and continue Billing work (#75/#77) during those 14 days.
+- **Full Screen Intent.** For apps targeting Android 14+, Play revokes `USE_FULL_SCREEN_INTENT` at install for apps without calling or alarm functionality; the user can re-grant it in Special app access ([AOSP FSI limits](https://source.android.com/docs/core/permissions/fsi-limits), [Play Console Help](https://support.google.com/googleplay/android-developer/answer/13392821)). Expect this for ExitCall: the CallStyle notification fallback is the typical path (TC-039, TC-053).
+- **Foreground-service type.** `IncomingCallService` uses `mediaPlayback`. Apps targeting Android 14+ must declare each foreground-service type in Play Console (App content) with a description, the user impact and a video of the feature; Play describes the `mediaPlayback` use case as user-initiated playback ([Play Console Help](https://support.google.com/googleplay/android-developer/answer/13392821)). #28 must confirm whether `mediaPlayback` is acceptable for a user-scheduled ringing alert or whether another type fits better.
+- Data safety, privacy policy, content rating, target audience and store listing are part of #78.
 
 ---
 
@@ -66,17 +78,19 @@ Completed core behavior includes:
 - lock-screen Answer / Decline / Hang Up lifecycle,
 - unified unanswered/decline/back cleanup,
 - portrait-only Activity configuration,
-- permanent production application ID,
-- maintained physical regression suite.
+- permanent production application ID.
 
-Key completed issues include #1-#7, #10-#18, #27, #38, #44-#52, #55 and #58 where applicable to their final scope.
+Key completed issues include #1-#7, #10-#18, #27, #38, #44-#52, #55, #58 and #110 where applicable to their final scope.
 
 ### Remaining P1 verification/follow-up
 
-- [ ] #8 Final capability UX/policy: implementation exists; onboarding wording, regression-suite cleanup and targeted physical verification remain.
-- [ ] #59 Portrait lock: implementation and prior physical evidence exist; issue remains open until its explicit targeted pass is recorded/accepted.
+- [ ] #8 Final capability UX/policy: implementation and onboarding wording are done; the targeted physical pass (TC-035 to TC-039) remains.
+- [ ] #59 Portrait lock: implementation and earlier evidence exist; close after TC-041 is recorded.
+- [ ] #9 Physical regression suite: cases maintained in `docs/testing/REGRESSION_SUITE.md`; record executions in #9.
+- [ ] #116 / #117 / #119 call-surface and delivery hardening (2026-11-29 audit).
+- [ ] #121 call-outcome recorder (foundation of #74).
 
-#51 timeout cleanup is closed; configurable timeout ownership moved to #58 and is now implemented.
+#51 timeout cleanup is closed; configurable timeout ownership moved to #58 and is implemented.
 
 ---
 
@@ -100,7 +114,7 @@ Key completed issues include #1-#7, #10-#18, #27, #38, #44-#52, #55 and #58 wher
 - [x] #14 Privacy-friendly Android single-phone contact picker; no broad address-book import. PR #82.
 - [x] #15 International phone-number validation, normalization and formatting. PR #83.
 - [x] #58 Production Settings foundation + global ringtone/vibration + configurable 5–60 s ring duration. PR #84.
-- [ ] #76 Local custom voice recording and audio-file import; local-only storage, M4A/AAC recording, MP3 + M4A/AAC import.
+- [ ] #76 Local custom voice recording and audio-file import — **post-v1.0** (owner decision 2026-11-29).
 
 ### Incoming Call / Active Call
 
@@ -108,43 +122,52 @@ Key completed issues include #1-#7, #10-#18, #27, #38, #44-#52, #55 and #58 wher
 - [x] #17 Polish Answer/Decline slider visuals and native-style call icon. PR #87.
 - [x] #18 Intentional Back behavior: Incoming Back = decline/cleanup, Active Back = Return to Android. PR #85.
 - [x] #19 System vibration and Do Not Disturb behavior verified on the primary device.
-- [x] #20 Bluetooth/headset audio-route support. Route picker and shared router merged; remaining hardware combinations stay in regression coverage.
-- [ ] #21 Real Phone/Speaker route behavior is implemented. Handset, Bluetooth ringtone isolation and playback Mute passed; explicit route switching/disconnect/cleanup verification remains.
+- [x] #20 Bluetooth/headset audio-route support. Route picker and shared router merged; hardware combinations stay in regression coverage.
+- [x] #21 Real Phone/Speaker route behavior (closed 2026-09-08). The remaining switching/disconnect/cleanup matrix is TC-050.
 - [x] #22 ActiveCallScreen controls. Keypad, route picker, More and functional demo-playback Mute are merged.
 - [x] #53 Configurable missed-call notification after unanswered timeout only. PR #108.
-- [ ] #54 EC marker onboarding/demo and future visual-variant integration. Current marker remains implemented and preserved by PR #87.
+- [x] #54 EC marker and real-vs-ExitCall education (closed 2026-09-08). Variant integration stays with #36 (post-v1.0).
+- [ ] #116 Ending a call must return to the previous app, not ExitCall Home; no call screen in Recents (P1).
+- [ ] #117 Activity recreation must not show a stale Incoming screen (P1).
 
 ### Home / Settings
 
-- [ ] #23 Settings integration tracker. Remaining v1.0 children: #75, #76, #99 and selected #34 scope. Post-v1.0: #31, #100, #102, #104. #53/#101/#103 completed through PRs #108/#106.
+- [ ] #23 Settings integration tracker. Remaining v1.0 children: #99 (open PR #112) and #75. #76 and #34 moved post-v1.0; #31/#100/#102/#104 stay post-v1.0. #53/#101/#103 are complete.
 - [x] #30 Production Home dashboard first slice: Next call, Caller, Sound and real readiness. PR #105; trial/Premium joins only after #74/#75.
 - [x] #101 Open-source licenses and third-party notices. PR #106.
 - [x] #103 Privacy, safe use, support and About information. PR #106.
 - [x] Shared navigation polish: Home Settings gear + common Back top bar for Setup/Schedule/Settings. PR #86.
+- [ ] #99 Battery-optimization reliability guidance — open PR #112, pending device verification.
 - #24 theme centralization is complete; PR #87 additionally aligned call surfaces/system navigation bar with the shared palette.
 
-### Reliability / testing
+### Reliability / testing / repository
 
-- [ ] #9 Maintain and execute the physical regression suite during P2; update stale cases/exclusions after the recent feature wave.
-- [ ] #25 Expand the automated safety net for scheduling, state and persistence. Pure unit tests now exist for phone-number handling and ring-duration validation, but the broader task remains open.
-- [ ] #26 Build Android/OEM compatibility matrix.
+- [ ] #9 Maintain and execute the physical regression suite (`docs/testing/REGRESSION_SUITE.md`).
+- [ ] #25 Automated safety net. v1.0: trial/outcome logic tests with #121/#74. Pure unit tests exist for phone numbers and ring duration; CI runs them on every PR.
+- [ ] #26 Android/OEM compatibility matrix — full matrix post-v1.0; v1.0 uses the primary Motorola plus closed-test devices.
+- [ ] #118 Release builds must not log caller identity or schedule details.
+- [ ] #119 A refused service start must not silently lose a scheduled call.
+- [ ] #120 Direct Boot: scheduled call due before first unlock (decision needed).
+- [ ] #122 Refresh template-era dependencies before Billing.
 
 ---
 
 ## P3 — onboarding, monetization and release
 
 - [x] #29 Mandatory first-run onboarding with one ExitCall demo, capability education and EC-marker rule. Completed through merged PR #98.
-- [ ] #74 Local free-call trial: 2 configurable calls after demo; consume only on Answer or Decline; timeout/demo do not consume.
+- [ ] #121 Call-outcome recorder keyed by `callId` — foundation of #74.
+- [ ] #74 Local free-call trial: 2 configurable calls after demo; after a properly started call, Answer, Decline or unanswered Timeout each consume exactly one free use; the demo never does.
 - [ ] #75 Google Play Billing one-time Premium entitlement; Play purchase state is authoritative when available.
 - [ ] #77 Premium/paywall UX during onboarding and after trial exhaustion.
-- [ ] #28 Review current Google Play requirements for FSI, exact alarms, foreground service and notifications before submission.
+- [ ] #113 Validate trial, paywall, Billing and restore end-to-end (core v1.0 subset).
+- [ ] #28 Review current Google Play requirements for FSI, exact alarms, foreground service and notifications — do early, before Billing.
 - [ ] #39 Maintain architecture/product/release documentation.
 - [ ] #78 Final Google Play release package and production-readiness gate.
-- [ ] #33 Lightweight post-call summary.
-- [ ] #34 Configurable post-call exit behavior; Return to Android remains default.
-- [ ] #36 Google Phone-like and Samsung-like presentation variants over one shared call engine.
+- [ ] #33 Lightweight post-call summary — post-v1.0.
+- [ ] #34 Configurable post-call exit behavior; Return to Android remains default — post-v1.0.
+- [ ] #36 Google Phone-like and Samsung-like presentation variants over one shared call engine — post-v1.0.
 
-#37 monetization-model decision is complete; delivery remains in #74/#75/#77 and related release work.
+#37 monetization-model decision is complete; delivery remains in #121/#74/#75/#77 and related release work.
 
 ---
 
@@ -162,6 +185,10 @@ Key completed issues include #1-#7, #10-#18, #27, #38, #44-#52, #55 and #58 wher
 ---
 
 ## Recently completed
+
+### #110 / PR #111 — reset legacy caller after the first-run demo
+
+Completing the first-run onboarding demo now saves a fresh `CallConfig()`, so an upgraded installation no longer shows an old caller name. Cancelling the demo and Settings tutorial replay do not touch caller data.
 
 ### #14 / #15 — contact and phone identity quality
 
@@ -187,7 +214,7 @@ Home uses a Settings gear action. Call Setup, Schedule and Settings share one re
 
 ### #20 / #22 / PR #97 — Active Call behavior and demo audio
 
-Active Call now has functional Keypad, route picker and More panels. The shared audio router owns real Phone/Speaker/Bluetooth selection and restores prior audio state on cleanup. PR #97 routes demo narration as communication audio, prevents the phone speaker from duplicating Bluetooth ringtone output and connects Mute to player volume. Handset output, Bluetooth ringtone isolation and Mute were accepted on the primary device; #21 retains the remaining switching/disconnect matrix.
+Active Call now has functional Keypad, route picker and More panels. The shared audio router owns real Phone/Speaker/Bluetooth selection and restores prior audio state on cleanup. PR #97 routes demo narration as communication audio, prevents the phone speaker from duplicating Bluetooth ringtone output and connects Mute to player volume. Handset output, Bluetooth ringtone isolation and Mute were accepted on the primary device; the remaining switching/disconnect matrix is TC-050.
 
 ### #29 / PR #98 — completed onboarding/demo flow
 
@@ -218,7 +245,7 @@ Settings now persists an enabled-by-default missed-call toggle. Only an unanswer
 - Immediate calls use current `AppSettings`; scheduled calls use their captured alert-settings snapshot.
 - Caller identity remains current `CallConfig` at delivery time for both immediate and scheduled calls.
 - Notifications are required for call delivery.
-- Full Screen Intent improves lock-screen presentation but is not a hard requirement; high-priority CallStyle notification is the fallback.
+- Full Screen Intent improves lock-screen presentation but is not a hard requirement; high-priority CallStyle notification is the fallback and, for Play installs on Android 14+, the expected typical path.
 - Exact-alarm access is required only for exact future scheduling.
 - `ActiveCallAudioRouter` is the shared owner of Phone/Speaker/Bluetooth communication routing for production and demo Active Call.
 - Demo narration is local communication audio. Its Mute changes player volume and does not claim to mute a real telephony microphone.
@@ -226,6 +253,8 @@ Settings now persists an enabled-by-default missed-call toggle. Only an unanswer
 - Settings information and license screens are routed from Settings and return there on top-bar or Android Back.
 - The app requests no Internet permission; current user/configuration data remains app-local, while Android-controlled device backup is disclosed separately.
 - Immediate and scheduled ExitCalls converge on the same service/activity lifecycle.
+- The terminal call outcome is still decided in several places; #121 introduces the single recorder before any trial consumption.
+- CI (`.github/workflows/android-ci.yml`) compiles, runs JVM unit tests and lint on every PR; physical behavior stays in the regression suite.
 - Markdown under `docs/` is the maintained living documentation; versioned DOCX files are specification snapshots.
 
 ## Explicit product decisions
@@ -238,7 +267,7 @@ Settings now persists an enabled-by-default missed-call toggle. Only an unanswer
 - Keep one pending scheduled call in v1.0.
 - v1.0 UI is English-only; additional UI/audio localization is post-v1.0.
 - Onboarding includes 1 demo + 2 free configurable calls, then a one-time Premium unlock.
-- Demo and unanswered timeout do not consume a free call; Answer or Decline consumes exactly one.
-- Custom user audio remains local to the device.
+- The demo never consumes a free call. After a properly started normal call, Answer, Decline or unanswered Timeout each consume exactly one.
+- Custom user audio remains local to the device and is post-v1.0.
 - Default post-call behavior is Return to Android.
 - Android ships first; iOS is a separate later platform project if product validation justifies it.
