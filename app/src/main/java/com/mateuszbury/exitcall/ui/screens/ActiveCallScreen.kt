@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +62,8 @@ fun ActiveCallScreen(
     onMuteChanged: (Boolean) -> Unit = {},
     onHangUp: () -> Unit
 ) {
-    var elapsedSeconds by remember {
+    // Saved so the call timer continues after Activity recreation (#117).
+    var elapsedSeconds by rememberSaveable {
         mutableStateOf(0)
     }
     var keypadVisible by remember {

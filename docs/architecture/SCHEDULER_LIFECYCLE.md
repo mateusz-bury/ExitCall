@@ -40,7 +40,7 @@ Caller identity is intentionally different: caller name/phone remain current `Ca
 
 - `ScheduledCallStore` persists trigger time + scheduled `AppSettings` snapshot in device-protected `SharedPreferences`.
 - `ScheduledCallScheduler` owns capability checks, one `PendingIntent` identity, registration, replacement, cancellation and recovery.
-- `CallAlarmReceiver` reads the scheduled settings snapshot, clears the pending schedule, then starts `IncomingCallService` with that snapshot.
+- `CallAlarmReceiver` runs `ScheduledCallTrigger`: it reads the scheduled settings snapshot, clears the pending schedule, then starts `IncomingCallService` with that snapshot, and reports a refused start.
 - `ScheduledCallRecoveryReceiver` restores a valid future call after locked boot, normal boot and exact-alarm access restoration.
 - `MainActivity` performs an idempotent recovery attempt on startup as an OEM/device fallback and keeps Compose-facing scheduled state in sync.
 - `MainApp` wires Home/Schedule UI actions to Activity-owned scheduler operations.
@@ -109,14 +109,12 @@ When the alarm fires:
 1. Android invokes `CallAlarmReceiver`.
 2. Receiver loads the scheduled `AppSettings` snapshot.
 3. Receiver clears the persisted trigger/snapshot immediately so the schedule is consumed once.
-4. Receiver starts `IncomingCallService` and attaches the settings snapshot to the service intent when present.
+4. Receiver starts `IncomingCallService` and attaches the settings snapshot to the service intent when present. If Android refuses the start (`ForegroundServiceStartNotAllowedException`, `SecurityException`) or cannot resolve the service, the receiver does not crash: it logs the outcome without user data and posts a regular, non-ringing "Scheduled ExitCall couldn't start" notification that opens ExitCall. The consumed schedule is not restored or replayed (#119).
 5. Service loads current caller identity from `CallConfigStore`.
 6. Service uses the supplied scheduled settings snapshot for ringtone, vibration and ring duration.
 7. Delivery continues through CallStyle notification, ringtone/vibration, FSI where permitted and `IncomingCallActivity`.
 
 If a legacy scheduled record has no settings snapshot, the service falls back to current `AppSettingsStore` values rather than failing delivery.
-
-Known gap (2026-11-29 audit, #119): step 4 is not guarded. If Android refuses the service start (`ForegroundServiceStartNotAllowedException`, `SecurityException`) or cannot resolve the service, the receiver crashes after the schedule was already consumed, nothing rings and the user is not told. Consuming first is correct (no late replay); the failure must become visible instead of silent.
 
 ## Configuration semantics
 
@@ -217,6 +215,7 @@ Former `com.example.exitcall` development builds are a different Android app ide
 11. Triggering consumes scheduled metadata before starting normal call delivery.
 12. Caller identity remains one current source of truth in `CallConfigStore`.
 13. Missing FSI never creates a second scheduler/call engine.
+14. A refused or unresolvable service start is reported to the user, never silent, and the consumed schedule is never replayed (#119).
 
 ## Regression coverage
 

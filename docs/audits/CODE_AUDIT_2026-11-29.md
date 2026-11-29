@@ -1,7 +1,7 @@
 # Code audit — 2026-11-29
 
 **Baseline:** `main` at `e723c66` (after PR #111)  
-**Tracking:** #114, PR #115. Fixes for findings A–D are in a separate PR stacked on #115 (issues #116–#119).  
+**Tracking:** #114, PR #115. Fixes for findings A–D are in PR #123, stacked on #115 (issues #116–#119).  
 **Scope:** every rule in `docs/architecture/DECISIONS.md` checked against the Kotlin sources, the manifest and the Gradle files; prior review findings A–G re-verified independently; documentation claims checked against GitHub issue state on 2026-11-29.  
 **Method:** static source review, plus the first CI run on PR #115 (compile, 14 JVM unit tests, Android lint, debug build). No emulator or physical device was available. Behaviour that only a device can show is marked **Untestable here** and mapped to a case in `docs/testing/REGRESSION_SUITE.md`.
 
@@ -17,10 +17,10 @@ Verdicts: **Conforms**, **Deviates**, **Not implemented**, **Untestable here**.
 
 | Finding | Severity | Owning issue | Status |
 | --- | --- | --- | --- |
-| A. Ending a call can reveal ExitCall Home; call screen kept in Recents | High | #116 | Fix in stacked PR |
-| B. Recreation can show a stale Incoming screen | Medium | #117 | Fix in stacked PR |
-| C. Release logcat contains caller name and schedule time | Medium | #118 | Fix in stacked PR |
-| D. Refused service start silently loses a scheduled call | Medium | #119 | Fix in stacked PR |
+| A. Ending a call can reveal ExitCall Home; call screen kept in Recents | High | #116 | Fixed in PR #123 (device verification pending) |
+| B. Recreation can show a stale Incoming screen | Medium | #117 | Fixed in PR #123 (device verification pending) |
+| C. Release logcat contains caller name and schedule time | Medium | #118 | Fixed in PR #123 (device verification pending) |
+| D. Refused service start silently loses a scheduled call | Medium | #119 | Fixed in PR #123 (device verification pending) |
 | E. Call due before first unlock after reboot is lost silently | Low | #120 | Documented; owner decision |
 | F. Terminal outcome decided in five places without a call identity | High for #74 (no current user impact) | #121 | Foundation step of #74 |
 | G. Template-era dependency versions; notices list declared, not shipped, versions | Low | #122 | Before Billing (#75) |
@@ -237,7 +237,7 @@ Verdicts: **Conforms**, **Deviates**, **Not implemented**, **Untestable here**.
 - `IncomingCallActivity` has no `taskAffinity` or `excludeFromRecents` (`AndroidManifest.xml:47-53`). Both call PendingIntents are activity starts from a service (`IncomingCallService.kt:145-181`); Android forces `FLAG_ACTIVITY_NEW_TASK` and, with the default package affinity, reuses ExitCall's main task when it exists.
 - Hang Up, Incoming Back and the finish broadcast call `finish()` (`IncomingCallActivity.kt:54`, `:139`, `:197`); Active Back falls back to the platform default.
 - Effect: the call surface is stacked on `MainActivity` whenever ExitCall was opened earlier (typical right after scheduling). Ending the call shows ExitCall Home, or shows it at the next unlock. The call task also remains in Recents, and relaunching it replays its last intent: a stale Incoming or Active screen without a service.
-- Fix direction (stacked PR): dedicated, excluded-from-Recents task for the call surface (`taskAffinity=""`, `excludeFromRecents="true"`), explicit `FLAG_ACTIVITY_NEW_TASK` with the existing `CLEAR_TOP | SINGLE_TOP`, `finishAndRemoveTask()` on every end path, explicit Active Back. Device verification: TC-052 to TC-056.
+- Fix (PR #123): dedicated, excluded-from-Recents task for the call surface (`taskAffinity=""`, `excludeFromRecents="true"`), explicit `FLAG_ACTIVITY_NEW_TASK` with the existing `CLEAR_TOP | SINGLE_TOP`, `finishAndRemoveTask()` on every end path, explicit Active Back. Device verification: TC-052 to TC-056.
 
 ### B. Activity recreation can show a stale Incoming screen — Medium — #117
 

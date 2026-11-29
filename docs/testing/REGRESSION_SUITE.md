@@ -367,7 +367,7 @@ A case passes only when the expected user-visible result occurs **and** nothing 
 
 # I. Call-surface lifecycle and privacy
 
-These cases verify #116–#120. On `main` at `e723c66` the cases for #116 and #117 reproduce the defects ("Before the fix"); after the fix they must pass.
+These cases verify #116–#120. On `main` at `e723c66` the cases for #116 and #117 reproduce the defects ("Before the fix"); with the fix from PR #123 they must pass.
 
 ## TC-052 — Lock-screen call returns to the previously used app [P0]
 **Owning issue:** #116  
@@ -461,6 +461,17 @@ These cases verify #116–#120. On `main` at `e723c66` the cases for #116 and #1
 **Steps:** Schedule a call 5 minutes ahead → reboot → do **not** unlock → wait until 2 minutes after the scheduled time → observe → unlock → open ExitCall.  
 **Expected (current design, record what you observe):** Nothing rings before unlock; no crash dialog after unlock; Home shows `Not scheduled`; no late call. Record the result in #120 to inform the decision there.
 
+## TC-064 — Leaving an Active Call ends it [P1]
+**Owning issue:** #116 (product rule to confirm)  
+**Steps:**
+1. Answer a call, wait 5 s on Active Call, press Home. Open Recents, then open ExitCall from the launcher.
+2. Repeat, but leave with the Recents gesture/button instead of Home.
+3. Repeat, but open another app by tapping one of its notifications in the shade.
+4. Control: during an Active Call, pull down the notification shade and close it again; then press the power button, wait 5 s and turn the screen on.
+
+**Expected:** (1–3) The Active Call ends immediately: no call screen in Recents, ExitCall opens Home, no ExitCall sound remains, and media in other apps plays normally afterwards. (4) The Active Call continues and the timer keeps counting.  
+If you prefer an Active Call to keep running in the background instead, say so in PR #123: the rule is one separate commit.
+
 ---
 
 # Release gate
@@ -498,4 +509,5 @@ Suggested order for a full pass: A → B → C → D → E → F → G → H →
 
 # Change log
 
+- 2026-11-29: Added TC-064 (leaving an Active Call ends it) for PR #123; section I now refers to PR #123.
 - 2026-11-29: Migrated from the body of #9 into the repository (#114). Refreshed TC-001 (fresh install opens onboarding), TC-007 (no avatar on Incoming since PR #87), TC-009 (heads-up presentation while unlocked), TC-018 and TC-042 (Back paths, landing place), TC-039 (FSI fallback wording from the #9 comment of 2026-09-03). Added TC-044 to TC-063: onboarding/demo (#29), missed call (#53), the remaining #21 route matrix, Settings information screens, call-surface lifecycle and privacy (#116–#120) and the scheduled settings snapshot.

@@ -5,7 +5,7 @@
 **Platform:** Android  
 **Production application ID:** `com.mateuszbury.exitcall`
 
-This document describes the v1.0 implementation baseline after the P2 call/audio work through PR #97, completed onboarding/demo work in PR #98, the Home dashboard foundation in PR #105, Settings information surfaces in PR #106, the missed-call notification in PR #108 and the first-run caller reset in PR #111. Known gaps found by the 2026-11-29 audit are listed in section 16 and in `docs/audits/CODE_AUDIT_2026-11-29.md`.
+This document describes the v1.0 implementation baseline after the P2 call/audio work through PR #97, completed onboarding/demo work in PR #98, the Home dashboard foundation in PR #105, Settings information surfaces in PR #106, the missed-call notification in PR #108 and the first-run caller reset in PR #111. The 2026-11-29 audit (`docs/audits/CODE_AUDIT_2026-11-29.md`) and the call-surface, logging and scheduled-delivery fixes that followed it (#116–#119) are reflected in sections 12, 15, 16, 17 and 23.
 
 Versioned DOCX files under `docs/specifications/` remain historical specification snapshots. This Markdown document is the current technical source of truth.
 
@@ -130,10 +130,24 @@ Primary source root:
   Foreground service responsible for CallStyle delivery, ringtone, vibration, configurable unanswered timeout and shared incoming-call cleanup.
 
 - `IncomingCallActivity.kt`  
-  Lock-screen-capable call Activity. Owns incoming-to-active transition, incoming Back/decline behavior and call-surface system-bar presentation.
+  Lock-screen-capable call Activity in its own task, excluded from Recents. Owns incoming-to-active transition, Back/decline/Hang Up behavior, saved call-screen state and call-surface system-bar presentation.
 
 - `CallAlarmReceiver.kt`  
-  Receives the scheduled alarm, loads the scheduled settings snapshot, consumes scheduled metadata and starts the normal call-delivery pipeline.
+  Receives the scheduled alarm and runs `ScheduledCallTrigger`: consumes the scheduled metadata, starts the normal call-delivery pipeline with the settings snapshot and reports a refused start.
+
+### `call/`
+
+- `CallSurfacePolicy.kt` — pure decisions for the call surface: which screen to show after a fresh start or recreation, when to close a stale Incoming screen, the late-finish rule and when leaving the screen ends an Active Call.
+
+### `diagnostics/`
+
+- `ExitCallLog.kt` — the only logging entry point; debug/info only in debug builds.
+- `LogPolicy.kt` — pure level policy used by `ExitCallLog`.
+
+### `notification/`
+
+- `MissedCallNotifier.kt` — regular missed-call notification after an unanswered timeout (#53).
+- `ScheduledCallFailureNotifier.kt` — non-ringing notice when Android refuses to start a scheduled call (#119).
 
 ### `capability/`
 
@@ -163,8 +177,9 @@ Centralizes Android/version-specific checks and settings routing for Notificatio
 
 - `ScheduledCallScheduler.kt`
 - `ScheduledCallRecoveryReceiver.kt`
+- `ScheduledCallTrigger.kt` — pure delivery steps for a fired alarm (consume once, start, report failure).
 
-Owns exact registration, replacement, cancellation and recovery.
+Owns exact registration, replacement, cancellation, recovery and fired-alarm delivery.
 
 ### `ui/`
 
@@ -405,13 +420,17 @@ AlarmManager.setExactAndAllowWhileIdle(...)
 ScheduledCallStore.save(trigger + AppSettings snapshot)
     |
     v
-CallAlarmReceiver
+CallAlarmReceiver -> ScheduledCallTrigger
     |
     +--> load snapshot
-    +--> clear pending scheduled metadata
+    +--> clear pending scheduled metadata (exactly once, before starting)
     |
     v
 IncomingCallService(snapshot)
+    |
+    +--> start refused / service unresolvable:
+         error log (no user data) + "Scheduled ExitCall couldn't start" notification;
+         the consumed schedule is not replayed
 ```
 
 At delivery:
@@ -476,11 +495,14 @@ At call start it:
 2. loads caller identity,
 3. resolves scheduled snapshot or current `AppSettings`,
 4. calculates `unansweredTimeoutMs`,
-5. builds full-screen/Answer/Decline PendingIntents,
-6. starts foreground CallStyle notification,
-7. starts ringtone,
-8. starts vibration when enabled,
-9. starts timeout callback.
+5. marks the incoming call as ringing (`IncomingCallService.isIncomingCallRinging`, read by `IncomingCallActivity`),
+6. builds full-screen/Answer/Decline PendingIntents; the two activity intents use `NEW_TASK | CLEAR_TOP | SINGLE_TOP`,
+7. starts foreground CallStyle notification,
+8. starts ringtone,
+9. starts vibration when enabled,
+10. starts timeout callback.
+
+Every termination path clears the ringing flag (`finishIncomingCall` and `onDestroy`).
 
 Current constants:
 
@@ -517,21 +539,26 @@ stop IncomingCallService
 
 ```text
 stop IncomingCallService
--> finish IncomingCallActivity
+-> finishAndRemoveTask()
 ```
 
-The Activity also listens for `ACTION_CALL_FINISHED` and closes only while still in Incoming state. A late incoming termination signal therefore cannot close an already active call.
+The Activity also listens for `ACTION_CALL_FINISHED` and closes (with `finishAndRemoveTask()`) only while still in Incoming state. A late incoming termination signal therefore cannot close an already active call.
 
 ### Notification Answer
 
 Answer starts/reuses `IncomingCallActivity` with `EXTRA_START_ACTIVE = true` and `CLEAR_TOP | SINGLE_TOP` semantics. This remains the duplicate-Active-call prevention mechanism.
 
-### Known gaps (2026-11-29 audit)
+### Call task and recreation (#116, #117)
 
-- The call Activity shares the main task affinity and ends with `finish()`, so ending a call can reveal ExitCall Home and the call screen stays in Recents (#116).
-- The visible call screen is not saved across Activity recreation; uiMode/font changes or process death can rebuild a stale Incoming screen (#117).
-- The terminal outcome (Answer, Decline, Timeout) is decided in several places without a per-call identity; the Activity stops the service identically for Answer and Decline. A single idempotent recorder keyed by `callId` is required before any trial consumption (#121).
-- Debug logs, including the caller name, are written in release builds (#118).
+- `IncomingCallActivity` has `taskAffinity=""` and `excludeFromRecents="true"`. The full-screen and Answer PendingIntents start it in its own task, never in `MainActivity`'s task, and a second call or notification Answer finds the existing call task through its component.
+- Hang Up, Active Back, Incoming Back/Decline and the finish signal call `finishAndRemoveTask()`. Android then shows whatever was in front before the call: the previous app, the launcher or the lock screen.
+- Leaving an Active Call by user choice (`onUserLeaveHint`: Home, Recents, opening another app) ends it like Hang Up, because nothing could bring the user back to it.
+- The visible screen is saved in `onSaveInstanceState`. On creation `CallSurfacePolicy.decideStart` combines the saved screen, the launch intent and the ringing flag: a saved screen wins over the launch intent; an Incoming screen without a ringing call closes immediately; a restored Active Call restarts its audio router but never stops the service (a newer call may be ringing).
+- The Active Call timer is `rememberSaveable`. The selected audio route is not restored after recreation; Android's default communication route applies again.
+
+### Remaining gap
+
+The terminal outcome (Answer, Decline, Timeout) is decided in several places without a per-call identity; the Activity stops the service identically for Answer and Decline. A single idempotent recorder keyed by `callId` is required before any trial consumption (#121).
 
 ---
 
@@ -543,8 +570,9 @@ Current behavior:
 
 - timer increments locally once per second,
 - caller name/phone and avatar remain visible,
-- Hang Up finishes the Activity,
-- Android Back follows the default Return-to-Android behavior,
+- Hang Up ends the call and removes the call task (Return to Android),
+- Android Back does the same, handled explicitly,
+- Home, Recents or opening another app also ends the Active Call (no background call to return to),
 - incoming service alerting is stopped before Active Call,
 - Keypad and More open dismissible local panels,
 - Mute is stateful; in the controlled demo it sets player volume to zero without pausing/restarting the track,
@@ -623,7 +651,7 @@ Runtime components:
 
 `ScheduledCallRecoveryReceiver` is Direct-Boot-aware.
 
-`MainActivity` and `IncomingCallActivity` are portrait-locked.
+`MainActivity` and `IncomingCallActivity` are portrait-locked. `IncomingCallActivity` additionally declares `launchMode="singleTop"`, `taskAffinity=""`, `excludeFromRecents="true"`, `showWhenLocked` and `turnScreenOn`.
 
 ---
 
@@ -646,6 +674,10 @@ The current architecture should preserve these invariants:
 13. Incoming termination is centralized/idempotent.
 14. A late incoming finish event cannot kill an Active Call.
 15. UI variants/polish must not fork call business logic.
+16. Ending a call never reveals ExitCall Home unless ExitCall was the app in use; no call screen stays in Recents.
+17. An Incoming screen is shown only while its call rings, including after Activity recreation.
+18. A refused scheduled-call start is reported to the user, never silent, and never replayed late.
+19. Release logcat contains no caller name, phone number or schedule time.
 
 ---
 
@@ -655,8 +687,8 @@ Physical-device testing remains essential because ExitCall depends on Android/OE
 
 Current test assets:
 
-- physical regression cases in `docs/testing/REGRESSION_SUITE.md` (TC-001 to TC-063), with executions recorded in #9,
-- JVM unit tests for phone-number handling and ring duration, run by CI on every pull request,
+- physical regression cases in `docs/testing/REGRESSION_SUITE.md` (TC-001 to TC-064), with executions recorded in #9,
+- JVM unit tests, run by CI on every pull request: phone-number handling and ring duration; `CallSurfacePolicyTest` (start/recreation decisions); `ScheduledCallTriggerTest` (consume-once and failure reporting); `LogPolicyTest`; `LoggingSourcePolicyTest` (no direct `android.util.Log`, no caller identity in any log call, no schedule time in release-visible log calls),
 - GitHub Actions CI (`.github/workflows/android-ci.yml`): `testDebugUnitTest`, `lintDebug` (0 errors required) and `assembleDebug`, plus the release runtime dependency report,
 - three onboarding/tutorial-gate instrumentation tests from PR #98 (they build since PR #115 but are not run in CI, which has no emulator),
 - reboot/scheduler physical verification on the primary Motorola hardware,
@@ -677,6 +709,7 @@ Current baseline:
 - no bulk contacts access,
 - contact picker reads only the selected phone-data row,
 - caller configuration is local,
+- caller name, phone number and schedule times are never written to release logcat (#118),
 - app settings are local,
 - scheduler metadata is local,
 - future custom voice/audio under #76 remains local to device,

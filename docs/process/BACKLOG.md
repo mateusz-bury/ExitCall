@@ -38,7 +38,7 @@ There is no fixed release date. v1.0 ships when the release gate in #78 and the 
    - #8 capability UX — implementation complete; close after the targeted device pass (TC-035 to TC-039).
    - #59 portrait lock — close by verification (TC-041).
    - #9 regression suite — cases maintained in the repository; record runs in #9.
-   - Call-surface hardening found by the audit: #116 (ending a call reveals ExitCall Home / Recents), #117 (recreation shows a stale Incoming screen), #118 (release logging of caller data), #119 (refused service start loses a scheduled call). Fixed in a PR stacked on #115.
+   - Call-surface hardening found by the audit: #116 (ending a call reveals ExitCall Home / Recents), #117 (recreation shows a stale Incoming screen), #118 (release logging of caller data), #119 (refused service start loses a scheduled call). Fixed in PR #123 (stacked on #115), pending device verification.
    - #120 Direct Boot (call due before first unlock) — owner decision; fix may be post-v1.0.
 2. **#28 Google Play policy review — early, before Billing.** FSI expectation, exact-alarm policy, foreground-service type and declarations (see the Play constraints below).
 3. **#122 dependency refresh** — before Billing adds a new dependency.

@@ -118,7 +118,9 @@ Exact-alarm capability is required only for precise future scheduling.
 - Explicit cancellation removes the alarm and clears all persisted scheduled metadata.
 - A fired call consumes/clears the pending schedule.
 - Expired scheduled calls are discarded rather than replayed late.
+- If Android refuses to start the call service when the alarm fires (or cannot resolve it), the consumed schedule is not replayed. ExitCall logs the failure without user data and posts a regular, non-ringing "Scheduled ExitCall couldn't start" notification that opens ExitCall (#119).
 - Recovery after boot/exact-alarm restoration remains idempotent and reuses the same scheduler path.
+- A call due before the first unlock after a reboot does not ring (delivery components are not direct-boot aware); the user-facing behavior is decided in #120.
 
 ## Contacts and privacy
 
@@ -128,6 +130,7 @@ Exact-alarm capability is required only for precise future scheduling.
 - Persist only caller name and the selected phone number after Save.
 - The current app has no `INTERNET` permission and no ExitCall-managed upload path.
 - Android system backup is a separate platform behavior and must be disclosed while backup remains enabled.
+- All logging goes through `ExitCallLog`. Debug/info diagnostics exist only in debug builds; warnings and errors, which reach release logcat, never contain caller name, phone number or schedule time. `LoggingSourcePolicyTest` enforces this (#118).
 - Do not add random-contact selection.
 
 ## Phone-number handling
@@ -165,6 +168,9 @@ Incoming termination uses one maintained cleanup contract.
 - Notification Decline and unanswered timeout clean the service and close any still-incoming Activity through the shared app-scoped finish signal.
 - A late incoming finish signal must not close an already active call.
 - Active Call Back follows the current product default: Return to Android.
+- The call surface runs in its own task, excluded from Recents. Every end path (Hang Up, Active Back, Incoming Back/Decline, the incoming-finish signal) removes that task, so the user returns to the app or launcher they were using. ExitCall Home appears only when ExitCall itself was in use before the call (#116).
+- Leaving an Active Call by user choice (Home, Recents, opening another app) ends it like Hang Up: there is no ongoing notification and no Recents entry to return to a call left in the background. A ringing incoming call keeps ringing, because its notification still offers Answer and Decline (#116; owner to confirm, TC-064).
+- The visible call screen survives Activity recreation (uiMode, font scale, process death). An Incoming screen whose call no longer rings closes immediately instead of showing a stale call; a restored Active Call keeps its timer (#117).
 - Future configurable post-call behavior belongs to #34 (post-v1.0).
 
 ## Incoming-call timeout and missed-call behavior

@@ -5,8 +5,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
 import com.mateuszbury.exitcall.CallAlarmReceiver
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 import com.mateuszbury.exitcall.model.AppSettings
 import com.mateuszbury.exitcall.model.ScheduledCallStore
 
@@ -70,10 +70,7 @@ class ScheduledCallScheduler(
 
         scheduledCallStore.clear()
 
-        Log.i(
-            TAG,
-            "Scheduled call cancelled"
-        )
+        ExitCallLog.i(TAG) { "Scheduled call cancelled" }
     }
 
     fun canScheduleExactAlarms(): Boolean {
@@ -94,16 +91,16 @@ class ScheduledCallScheduler(
                 scheduledCallStore.clear()
             }
 
-            Log.i(
-                TAG,
+            // Debug builds only: the schedule time is user data (#118).
+            ExitCallLog.i(TAG) {
                 "Skipping scheduled call because trigger time has already passed: $triggerTimeMillis"
-            )
+            }
 
             return RegistrationResult.TRIGGER_TIME_PASSED
         }
 
         if (!canScheduleExactAlarms()) {
-            Log.w(
+            ExitCallLog.w(
                 TAG,
                 "Exact alarm capability is missing; scheduled call was not registered"
             )
@@ -139,14 +136,12 @@ class ScheduledCallScheduler(
                 )
             }
 
-            Log.i(
-                TAG,
-                "Scheduled call registered for: $triggerTimeMillis"
-            )
+            // Debug builds only: the schedule time is user data (#118).
+            ExitCallLog.i(TAG) { "Scheduled call registered for: $triggerTimeMillis" }
 
             RegistrationResult.SCHEDULED
         } catch (securityException: SecurityException) {
-            Log.e(
+            ExitCallLog.e(
                 TAG,
                 "Exact alarm capability was unavailable while registering scheduled call",
                 securityException
@@ -154,7 +149,7 @@ class ScheduledCallScheduler(
 
             RegistrationResult.MISSING_EXACT_ALARM_PERMISSION
         } catch (runtimeException: RuntimeException) {
-            Log.e(
+            ExitCallLog.e(
                 TAG,
                 "Scheduled call registration failed",
                 runtimeException

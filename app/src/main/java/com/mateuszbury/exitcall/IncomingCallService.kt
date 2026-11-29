@@ -9,10 +9,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import com.mateuszbury.exitcall.audio.IncomingCallAlertPlayer
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 import com.mateuszbury.exitcall.model.AppSettings
 import com.mateuszbury.exitcall.model.AppSettingsStore
 import com.mateuszbury.exitcall.model.CallConfig
@@ -32,10 +32,9 @@ class IncomingCallService : Service() {
     private val timeoutHandler = Handler(Looper.getMainLooper())
 
     private val timeoutRunnable = Runnable {
-        Log.d(
-            "ExitCall",
+        ExitCallLog.d {
             "Incoming call timed out after ${unansweredTimeoutMs / 1000} seconds"
-        )
+        }
 
         finishIncomingCall(FinishReason.TIMEOUT)
     }
@@ -59,6 +58,16 @@ class IncomingCallService : Service() {
             "extra_ring_duration_seconds"
         private const val EXTRA_MISSED_CALL_NOTIFICATION_ENABLED =
             "extra_missed_call_notification_enabled"
+
+        /**
+         * True while this process has an incoming call ringing: set before the incoming
+         * notification (and its full-screen intent) is posted, cleared on every termination
+         * path. `IncomingCallActivity` uses it to avoid showing an Incoming screen for a call
+         * that already ended (#117). Main thread only; volatile for safe reads.
+         */
+        @Volatile
+        var isIncomingCallRinging: Boolean = false
+            private set
 
         fun putSettingsSnapshot(
             intent: Intent,
@@ -93,10 +102,7 @@ class IncomingCallService : Service() {
         startId: Int
     ): Int {
         if (intent?.action == ACTION_DECLINE) {
-            Log.d(
-                "ExitCall",
-                "Decline pressed from notification"
-            )
+            ExitCallLog.d { "Decline pressed from notification" }
 
             finishIncomingCall(FinishReason.DECLINE)
 
@@ -126,24 +132,28 @@ class IncomingCallService : Service() {
         activeCallConfig = config
         activeSettings = settings
         unansweredTimeoutMs = settings.ringDurationSeconds * 1_000L
+        isIncomingCallRinging = true
 
-        Log.d(
-            "ExitCall",
-            "Loaded call settings: caller=${config.callerName}, ringtone=${settings.ringtoneName}, vibrate=${settings.vibrate}, timeout=${settings.ringDurationSeconds}s, missedCall=${settings.missedCallNotificationEnabled}"
-        )
+        val customRingtone = settings.ringtoneUri != null
+        ExitCallLog.d {
+            "Loaded call settings: customRingtone=$customRingtone, vibrate=${settings.vibrate}, timeout=${settings.ringDurationSeconds}s, missedCall=${settings.missedCallNotificationEnabled}"
+        }
 
         val notificationManager =
             getSystemService(NotificationManager::class.java)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            Log.d(
-                "ExitCall",
+            ExitCallLog.d {
                 "Can use full screen intent: ${notificationManager.canUseFullScreenIntent()}"
-            )
+            }
         }
 
+        // The call surface lives in its own task (taskAffinity="", excludeFromRecents), so
+        // ending a call returns to whatever the user was doing instead of ExitCall Home
+        // (#116). CLEAR_TOP | SINGLE_TOP keep notification Answer on the existing instance.
         val activityFlags =
-            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
 
         val fullScreenIntent = Intent(
@@ -274,6 +284,7 @@ class IncomingCallService : Service() {
         if (isEnding) return
 
         isEnding = true
+        isIncomingCallRinging = false
         timeoutHandler.removeCallbacks(timeoutRunnable)
 
         sendBroadcast(
@@ -297,10 +308,7 @@ class IncomingCallService : Service() {
             )
         }
 
-        Log.d(
-            "ExitCall",
-            "Incoming call finished: $reason"
-        )
+        ExitCallLog.d { "Incoming call finished: $reason" }
 
         stopSelf()
     }
@@ -333,6 +341,7 @@ class IncomingCallService : Service() {
     }
 
     override fun onDestroy() {
+        isIncomingCallRinging = false
         timeoutHandler.removeCallbacks(timeoutRunnable)
 
         if (::alertPlayer.isInitialized) {
@@ -343,10 +352,7 @@ class IncomingCallService : Service() {
         getSystemService(NotificationManager::class.java)
             .cancel(NOTIFICATION_ID)
 
-        Log.d(
-            "ExitCall",
-            "IncomingCallService destroyed"
-        )
+        ExitCallLog.d { "IncomingCallService destroyed" }
 
         super.onDestroy()
     }
