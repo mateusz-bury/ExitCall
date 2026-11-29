@@ -59,6 +59,16 @@ class IncomingCallService : Service() {
         private const val EXTRA_MISSED_CALL_NOTIFICATION_ENABLED =
             "extra_missed_call_notification_enabled"
 
+        /**
+         * True while this process has an incoming call ringing: set before the incoming
+         * notification (and its full-screen intent) is posted, cleared on every termination
+         * path. `IncomingCallActivity` uses it to avoid showing an Incoming screen for a call
+         * that already ended (#117). Main thread only; volatile for safe reads.
+         */
+        @Volatile
+        var isIncomingCallRinging: Boolean = false
+            private set
+
         fun putSettingsSnapshot(
             intent: Intent,
             settings: AppSettings
@@ -122,6 +132,7 @@ class IncomingCallService : Service() {
         activeCallConfig = config
         activeSettings = settings
         unansweredTimeoutMs = settings.ringDurationSeconds * 1_000L
+        isIncomingCallRinging = true
 
         val customRingtone = settings.ringtoneUri != null
         ExitCallLog.d {
@@ -137,8 +148,12 @@ class IncomingCallService : Service() {
             }
         }
 
+        // The call surface lives in its own task (taskAffinity="", excludeFromRecents), so
+        // ending a call returns to whatever the user was doing instead of ExitCall Home
+        // (#116). CLEAR_TOP | SINGLE_TOP keep notification Answer on the existing instance.
         val activityFlags =
-            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
 
         val fullScreenIntent = Intent(
@@ -269,6 +284,7 @@ class IncomingCallService : Service() {
         if (isEnding) return
 
         isEnding = true
+        isIncomingCallRinging = false
         timeoutHandler.removeCallbacks(timeoutRunnable)
 
         sendBroadcast(
@@ -325,6 +341,7 @@ class IncomingCallService : Service() {
     }
 
     override fun onDestroy() {
+        isIncomingCallRinging = false
         timeoutHandler.removeCallbacks(timeoutRunnable)
 
         if (::alertPlayer.isInitialized) {

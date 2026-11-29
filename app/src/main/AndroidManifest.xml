@@ -44,12 +44,18 @@
             </intent-filter>
         </receiver>
 
+        <!--
+            The call surface runs in its own task, kept out of Recents, so ending a call
+            returns to whatever the user was doing instead of ExitCall Home (#116).
+        -->
         <activity
             android:name=".IncomingCallActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:showWhenLocked="true"
+            android:taskAffinity=""
             android:turnScreenOn="true" />
 
         <activity

@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.mateuszbury.exitcall.audio.ActiveCallAudioRouter
 import com.mateuszbury.exitcall.audio.AudioRouteSnapshot
+import com.mateuszbury.exitcall.call.CallSurfacePolicy
 import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 import com.mateuszbury.exitcall.model.CallConfigStore
 import com.mateuszbury.exitcall.screens.CallScreen
@@ -26,10 +27,20 @@ import com.mateuszbury.exitcall.ui.screens.IncomingCallScreen
 import com.mateuszbury.exitcall.ui.theme.ExitCallBackground
 import com.mateuszbury.exitcall.ui.theme.ExitCallTheme
 
+/**
+ * Incoming and Active call surface.
+ *
+ * Runs in its own task, excluded from Recents (`taskAffinity=""`, `excludeFromRecents` in the
+ * manifest). Every way of ending a call removes that task, so the user returns to the app or
+ * launcher they were using, never to ExitCall Home (#116). The visible screen survives
+ * Activity recreation (#117).
+ */
 class IncomingCallActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_START_ACTIVE = "extra_start_active"
+
+        private const val STATE_CALL_SCREEN = "state_call_screen"
     }
 
     private var currentScreen by mutableStateOf(CallScreen.INCOMING_CALL)
@@ -44,17 +55,39 @@ class IncomingCallActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (
                 intent?.action == IncomingCallService.ACTION_CALL_FINISHED &&
-                currentScreen == CallScreen.INCOMING_CALL
+                CallSurfacePolicy.closesOnIncomingCallFinished(currentScreen)
             ) {
                 ExitCallLog.d { "IncomingCallActivity closing after incoming call ended" }
 
-                finish()
+                finishAndRemoveTask()
             }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val start = CallSurfacePolicy.decideStart(
+            restoredScreen = CallSurfacePolicy.restoredScreen(
+                savedInstanceState?.getString(STATE_CALL_SCREEN)
+            ),
+            answerRequested = intent.getBooleanExtra(
+                EXTRA_START_ACTIVE,
+                false
+            ),
+            incomingCallRinging = IncomingCallService.isIncomingCallRinging
+        )
+
+        ExitCallLog.d {
+            "Call surface start: screen=${start.screen}, restored=${savedInstanceState != null}, finish=${start.finishImmediately}"
+        }
+
+        if (start.finishImmediately) {
+            // The call this Incoming screen belonged to already ended (timeout, Decline or
+            // process death while recreating). Never show a call that no longer rings.
+            finishAndRemoveTask()
+            return
+        }
 
         configureSystemBars()
 
@@ -77,32 +110,25 @@ class IncomingCallActivity : ComponentActivity() {
         )
         callFinishedReceiverRegistered = true
 
-        val startActive = intent.getBooleanExtra(
-            EXTRA_START_ACTIVE,
-            false
-        )
+        currentScreen = start.screen
 
-        currentScreen = if (startActive) {
-            CallScreen.ACTIVE_CALL
-        } else {
-            CallScreen.INCOMING_CALL
+        if (start.stopIncomingAlerting) {
+            stopIncomingCallService()
         }
 
-        if (startActive) {
-            stopIncomingCallService()
+        if (start.startActiveAudio) {
             startActiveCallAudio()
         }
 
         val config = CallConfigStore(this).load()
 
-        ExitCallLog.d { "Call surface started: active=$startActive" }
-
         setContent {
             ExitCallTheme {
-                BackHandler(
-                    enabled = currentScreen == CallScreen.INCOMING_CALL
-                ) {
-                    declineIncomingCall()
+                BackHandler {
+                    when (currentScreen) {
+                        CallScreen.INCOMING_CALL -> declineIncomingCall()
+                        CallScreen.ACTIVE_CALL -> endActiveCall()
+                    }
                 }
 
                 when (currentScreen) {
@@ -129,16 +155,18 @@ class IncomingCallActivity : ComponentActivity() {
                                 activeCallAudioRouter.selectRoute(route)
                             },
                             onHangUp = {
-                                activeCallAudioRouter.stop()
-                                finish()
+                                endActiveCall()
                             }
                         )
                     }
-
-                    else -> Unit
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_CALL_SCREEN, currentScreen.name)
     }
 
     @Suppress("DEPRECATION")
@@ -188,7 +216,13 @@ class IncomingCallActivity : ComponentActivity() {
 
     private fun declineIncomingCall() {
         stopIncomingCallService()
-        finish()
+        finishAndRemoveTask()
+    }
+
+    /** Hang Up and Active Back: Return to Android (the previous app or launcher). */
+    private fun endActiveCall() {
+        activeCallAudioRouter.stop()
+        finishAndRemoveTask()
     }
 
     private fun startActiveCallAudio() {
