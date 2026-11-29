@@ -67,15 +67,23 @@ def summarize_lint(path):
     by_severity = collections.Counter()
     by_issue = collections.Counter()
     first_location = {}
+    blocking = []
     for issue in root.iter("issue"):
         severity = issue.get("severity", "?")
         issue_id = issue.get("id", "?")
         by_severity[severity] += 1
         by_issue[(severity, issue_id)] += 1
         location = issue.find("location")
-        if location is not None and (severity, issue_id) not in first_location:
+        where = "?"
+        if location is not None:
             file_name = location.get("file", "?").split("/app/")[-1]
-            first_location[(severity, issue_id)] = f"{file_name}:{location.get('line', '?')}"
+            where = f"{file_name}:{location.get('line', '?')}"
+        first_location.setdefault((severity, issue_id), where)
+        if severity in ("Fatal", "Error"):
+            blocking.append(f"{severity} [{issue_id}] {where}: {issue.get('message', '')}")
+
+    for line in blocking:
+        print(line)
 
     summary = ", ".join(f"{count} {severity}" for severity, count in sorted(by_severity.items()))
     lines.append(summary or "No issues.")
