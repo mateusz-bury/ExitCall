@@ -3,7 +3,7 @@ package com.mateuszbury.exitcall.scheduler
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 
 class ScheduledCallRecoveryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -20,10 +20,9 @@ class ScheduledCallRecoveryReceiver : BroadcastReceiver() {
         val result = ScheduledCallScheduler(context)
             .restorePersistedCall()
 
-        Log.i(
-            TAG,
+        ExitCallLog.i(TAG) {
             "Scheduled call recovery action=$action result=$result"
-        )
+        }
     }
 
     companion object {

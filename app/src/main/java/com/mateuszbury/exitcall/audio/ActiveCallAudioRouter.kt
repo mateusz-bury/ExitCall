@@ -7,9 +7,9 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 import java.util.concurrent.Executor
 
 class ActiveCallAudioRouter(
@@ -29,12 +29,12 @@ class ActiveCallAudioRouter(
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-            Log.d("ExitCall", "Audio device added; refreshing active route state")
+            ExitCallLog.d { "Audio device added; refreshing active route state" }
             publishSnapshot()
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-            Log.d("ExitCall", "Audio device removed; refreshing active route state")
+            ExitCallLog.d { "Audio device removed; refreshing active route state" }
             publishSnapshot()
         }
     }
@@ -58,10 +58,9 @@ class ActiveCallAudioRouter(
                 audioManager = audioManager,
                 executor = mainExecutor,
                 onDeviceChanged = { device ->
-                    Log.d(
-                        "ExitCall",
+                    ExitCallLog.d {
                         "Communication route confirmed by Android: type=${device?.type}"
-                    )
+                    }
                     publishSnapshot()
                 }
             ).also { observer ->
@@ -92,7 +91,7 @@ class ActiveCallAudioRouter(
         }
 
         if (route !in availableRoutes()) {
-            Log.w("ExitCall", "Ignoring unavailable audio route request: $route")
+            ExitCallLog.w(message = "Ignoring unavailable audio route request: $route")
             publishSnapshot()
             return
         }
@@ -105,9 +104,8 @@ class ActiveCallAudioRouter(
         }
 
         if (!accepted) {
-            Log.w(
-                "ExitCall",
-                "Android rejected audio route request $route; keeping confirmed system route"
+            ExitCallLog.w(
+                message = "Android rejected audio route request $route; keeping confirmed system route"
             )
         }
 
@@ -151,15 +149,14 @@ class ActiveCallAudioRouter(
         }
 
         if (device == null) {
-            Log.w("ExitCall", "Audio route $route is not currently available")
+            ExitCallLog.w(message = "Audio route $route is not currently available")
             return false
         }
 
         val accepted = audioManager.setCommunicationDevice(device)
-        Log.d(
-            "ExitCall",
+        ExitCallLog.d {
             "Audio route request route=$route deviceType=${device.type} accepted=$accepted"
-        )
+        }
         return accepted
     }
 
@@ -197,10 +194,9 @@ class ActiveCallAudioRouter(
 
         if (previousDevice != null) {
             val restored = audioManager.setCommunicationDevice(previousDevice)
-            Log.d(
-                "ExitCall",
+            ExitCallLog.d {
                 "Restoring previous communication route type=${previousDevice.type} accepted=$restored"
-            )
+            }
         }
     }
 

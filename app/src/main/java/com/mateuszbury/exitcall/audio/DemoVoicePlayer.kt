@@ -8,8 +8,8 @@ import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import com.mateuszbury.exitcall.R
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 
 class DemoVoicePlayer(
     context: Context
@@ -34,7 +34,7 @@ class DemoVoicePlayer(
     fun play() {
         stop()
         if (!requestAudioFocus()) {
-            Log.w(TAG, "Demo voice skipped: audio focus not granted")
+            ExitCallLog.w(TAG, "Demo voice skipped: audio focus not granted")
             return
         }
 
@@ -47,7 +47,7 @@ class DemoVoicePlayer(
                 AudioManager.AUDIO_SESSION_ID_GENERATE
             )
             if (player == null) {
-                Log.w(TAG, "Demo voice MediaPlayer could not be created")
+                ExitCallLog.w(TAG, "Demo voice MediaPlayer could not be created")
                 stop()
                 return
             }
@@ -56,16 +56,16 @@ class DemoVoicePlayer(
                 stop()
             }
             player.setOnErrorListener { _, what, extra ->
-                Log.w(TAG, "Demo voice playback failed: what=$what extra=$extra")
+                ExitCallLog.w(TAG, "Demo voice playback failed: what=$what extra=$extra")
                 stop()
                 true
             }
             val volume = if (muted) 0f else 1f
             player.setVolume(volume, volume)
             player.start()
-            Log.d(TAG, "Demo voice playback started on communication audio")
+            ExitCallLog.d(TAG) { "Demo voice playback started on communication audio" }
         } catch (error: Exception) {
-            Log.w(TAG, "Demo voice playback could not start", error)
+            ExitCallLog.w(TAG, "Demo voice playback could not start", error)
             stop()
         }
     }

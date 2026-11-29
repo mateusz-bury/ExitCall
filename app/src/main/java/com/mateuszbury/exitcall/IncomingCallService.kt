@@ -9,10 +9,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import com.mateuszbury.exitcall.audio.IncomingCallAlertPlayer
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 import com.mateuszbury.exitcall.model.AppSettings
 import com.mateuszbury.exitcall.model.AppSettingsStore
 import com.mateuszbury.exitcall.model.CallConfig
@@ -32,10 +32,9 @@ class IncomingCallService : Service() {
     private val timeoutHandler = Handler(Looper.getMainLooper())
 
     private val timeoutRunnable = Runnable {
-        Log.d(
-            "ExitCall",
+        ExitCallLog.d {
             "Incoming call timed out after ${unansweredTimeoutMs / 1000} seconds"
-        )
+        }
 
         finishIncomingCall(FinishReason.TIMEOUT)
     }
@@ -93,10 +92,7 @@ class IncomingCallService : Service() {
         startId: Int
     ): Int {
         if (intent?.action == ACTION_DECLINE) {
-            Log.d(
-                "ExitCall",
-                "Decline pressed from notification"
-            )
+            ExitCallLog.d { "Decline pressed from notification" }
 
             finishIncomingCall(FinishReason.DECLINE)
 
@@ -127,19 +123,18 @@ class IncomingCallService : Service() {
         activeSettings = settings
         unansweredTimeoutMs = settings.ringDurationSeconds * 1_000L
 
-        Log.d(
-            "ExitCall",
-            "Loaded call settings: caller=${config.callerName}, ringtone=${settings.ringtoneName}, vibrate=${settings.vibrate}, timeout=${settings.ringDurationSeconds}s, missedCall=${settings.missedCallNotificationEnabled}"
-        )
+        val customRingtone = settings.ringtoneUri != null
+        ExitCallLog.d {
+            "Loaded call settings: customRingtone=$customRingtone, vibrate=${settings.vibrate}, timeout=${settings.ringDurationSeconds}s, missedCall=${settings.missedCallNotificationEnabled}"
+        }
 
         val notificationManager =
             getSystemService(NotificationManager::class.java)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            Log.d(
-                "ExitCall",
+            ExitCallLog.d {
                 "Can use full screen intent: ${notificationManager.canUseFullScreenIntent()}"
-            )
+            }
         }
 
         val activityFlags =
@@ -297,10 +292,7 @@ class IncomingCallService : Service() {
             )
         }
 
-        Log.d(
-            "ExitCall",
-            "Incoming call finished: $reason"
-        )
+        ExitCallLog.d { "Incoming call finished: $reason" }
 
         stopSelf()
     }
@@ -343,10 +335,7 @@ class IncomingCallService : Service() {
         getSystemService(NotificationManager::class.java)
             .cancel(NOTIFICATION_ID)
 
-        Log.d(
-            "ExitCall",
-            "IncomingCallService destroyed"
-        )
+        ExitCallLog.d { "IncomingCallService destroyed" }
 
         super.onDestroy()
     }

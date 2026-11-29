@@ -4,13 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 import com.mateuszbury.exitcall.model.ScheduledCallStore
 
 class CallAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        Log.d("ExitCall", "Scheduled call triggered!")
+        ExitCallLog.d { "Scheduled call alarm received" }
 
         val scheduledCallStore = ScheduledCallStore(context)
         val settingsSnapshot = scheduledCallStore.loadSettingsSnapshot()

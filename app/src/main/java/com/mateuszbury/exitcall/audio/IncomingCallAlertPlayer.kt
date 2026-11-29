@@ -16,7 +16,7 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.util.Log
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 
 class IncomingCallAlertPlayer(
     context: Context
@@ -75,7 +75,7 @@ class IncomingCallAlertPlayer(
                 notificationManager.currentInterruptionFilter !=
                     NotificationManager.INTERRUPTION_FILTER_ALL
             ) {
-                Log.d(TAG, "Bluetooth ringtone suppressed by silent/vibrate/DND settings")
+                ExitCallLog.d(TAG) { "Bluetooth ringtone suppressed by silent/vibrate/DND settings" }
                 return
             }
             bluetoothDeviceId = bluetoothOutput.id
@@ -118,7 +118,7 @@ class IncomingCallAlertPlayer(
 
         ringtone?.play()
 
-        Log.d(TAG, "Incoming-call ringtone started: usage=$usage bluetooth=${bluetoothOutput != null}")
+        ExitCallLog.d(TAG) { "Incoming-call ringtone started: usage=$usage bluetooth=${bluetoothOutput != null}" }
     }
 
     private fun isBluetoothMediaOutput(device: AudioDeviceInfo): Boolean {
@@ -137,7 +137,7 @@ class IncomingCallAlertPlayer(
 
     private fun startVibration(enabled: Boolean) {
         if (!enabled) {
-            Log.d(TAG, "Incoming-call vibration disabled")
+            ExitCallLog.d(TAG) { "Incoming-call vibration disabled" }
             return
         }
 
@@ -186,7 +186,7 @@ class IncomingCallAlertPlayer(
             )
         }
 
-        Log.d(TAG, "Incoming-call vibration started")
+        ExitCallLog.d(TAG) { "Incoming-call vibration started" }
     }
 
     companion object {

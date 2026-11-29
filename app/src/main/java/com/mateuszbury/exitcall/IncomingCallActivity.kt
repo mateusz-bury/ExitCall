@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.mateuszbury.exitcall.audio.ActiveCallAudioRouter
 import com.mateuszbury.exitcall.audio.AudioRouteSnapshot
+import com.mateuszbury.exitcall.diagnostics.ExitCallLog
 import com.mateuszbury.exitcall.model.CallConfigStore
 import com.mateuszbury.exitcall.screens.CallScreen
 import com.mateuszbury.exitcall.ui.screens.ActiveCallScreen
@@ -46,10 +46,7 @@ class IncomingCallActivity : ComponentActivity() {
                 intent?.action == IncomingCallService.ACTION_CALL_FINISHED &&
                 currentScreen == CallScreen.INCOMING_CALL
             ) {
-                Log.d(
-                    "ExitCall",
-                    "IncomingCallActivity closing after incoming call ended"
-                )
+                ExitCallLog.d { "IncomingCallActivity closing after incoming call ended" }
 
                 finish()
             }
@@ -98,10 +95,7 @@ class IncomingCallActivity : ComponentActivity() {
 
         val config = CallConfigStore(this).load()
 
-        Log.d(
-            "ExitCall",
-            "Loaded call config for UI: caller=${config.callerName}, vibrate=${config.vibrate}"
-        )
+        ExitCallLog.d { "Call surface started: active=$startActive" }
 
         setContent {
             ExitCallTheme {
