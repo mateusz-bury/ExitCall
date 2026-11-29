@@ -61,7 +61,8 @@ Legacy ringtone/vibration fields remain in `CallConfig` only for compatibility w
 - ringtone URI,
 - ringtone display name,
 - vibration enabled/disabled,
-- ring duration in seconds.
+- ring duration in seconds,
+- missed-call notification enabled/disabled (#53, PR #108).
 
 Current ring-duration rules:
 
@@ -75,9 +76,9 @@ Scheduling intentionally uses mixed ownership:
 
 - **when** the call fires is stored by `ScheduledCallStore`,
 - caller name/phone remain current `CallConfig` at delivery time,
-- ringtone/vibration/ring duration are captured as an `AppSettings` snapshot when the call is scheduled.
+- ringtone/vibration/ring duration and the missed-call toggle are captured as an `AppSettings` snapshot when the call is scheduled.
 
-Therefore changing ringtone/vibration/timeout after scheduling does **not** silently modify the already pending call. Editing/rescheduling creates a fresh settings snapshot.
+Therefore changing ringtone/vibration/timeout/missed-call behavior after scheduling does **not** silently modify the already pending call. Editing/rescheduling creates a fresh settings snapshot.
 
 The scheduler still supports only one pending call and reuses one `PendingIntent` identity.
 
@@ -97,6 +98,8 @@ Full Screen Intent is strongly recommended but is **not** a hard requirement.
 - When available, use full-screen/lock-screen presentation.
 - When unavailable, continue through the high-priority CallStyle notification with Answer/Decline.
 - Missing FSI must not block an otherwise valid immediate or scheduled ExitCall.
+- For Play installs on Android 14+, expect `USE_FULL_SCREEN_INTENT` to be revoked at install: Play keeps it only for calling and alarm apps, and the user can re-grant it in Special app access. The CallStyle notification path is therefore the typical path and must be treated as first-class (#28, TC-039).
+- While the phone is unlocked and in use, Android normally presents even a permitted FSI call as a heads-up notification (platform behavior); full-screen presentation happens when the screen is off or locked.
 
 ### Exact alarms
 
@@ -152,7 +155,7 @@ The production ringtone path uses Android's system ringtone picker from Settings
 - ExitCall exposes a global vibration preference in Settings.
 - The app does not intentionally bypass Android global vibration or Do Not Disturb behavior.
 - Alert cleanup cancels ExitCall-generated vibration on all incoming termination paths.
-- Focused ring/vibrate/silent/DND verification remains part of #19.
+- Ring/vibrate/silent/DND behavior was verified on the primary device in #19 (closed); it stays covered by the regression suite (TC-020).
 
 ## Incoming-call lifecycle and Back behavior
 
@@ -162,7 +165,7 @@ Incoming termination uses one maintained cleanup contract.
 - Notification Decline and unanswered timeout clean the service and close any still-incoming Activity through the shared app-scoped finish signal.
 - A late incoming finish signal must not close an already active call.
 - Active Call Back follows the current product default: Return to Android.
-- Future configurable post-call behavior belongs to #34.
+- Future configurable post-call behavior belongs to #34 (post-v1.0).
 
 ## Incoming-call timeout and missed-call behavior
 
@@ -193,7 +196,7 @@ The visual baseline was established by PR #87; behavior was completed through #2
 - Call surfaces use the centralized theme palette and dark system navigation presentation.
 - Hang Up uses a clear red destructive action.
 - `EC` remains discreet, fixed and predictable on Incoming and Active surfaces.
-- Future Google-like/Samsung-like variants are presentation layers only over the shared engine (#36).
+- Future Google-like/Samsung-like variants are presentation layers only over the shared engine (#36, post-v1.0).
 
 ## EC marker / real-call distinction
 
@@ -203,7 +206,9 @@ The visual baseline was established by PR #87; behavior was completed through #2
 
 ## Custom call audio
 
-v1.0 supports local user-provided audio separately from ringtone selection.
+**Post-v1.0** (owner decision 2026-11-29). v1.0 ships without custom call audio: the bundled voice track is used only by the onboarding demo. The rules below are the agreed design for #76.
+
+ExitCall will support local user-provided audio separately from ringtone selection.
 
 - Record with microphone or choose an existing audio file.
 - App recordings target M4A/AAC where supported.
@@ -228,7 +233,7 @@ Production Settings foundation is implemented.
 - Until an official support email/domain exists, the verified public developer profile is the support destination and a visible fallback address is required.
 - Dependency, permission, persistence and support-link changes must run the checks in `docs/process/RELEASE_CHECKLIST.md`.
 - Future features appear as explicit disabled/`Coming soon` rows rather than fake working navigation.
-- Missed-call toggle remains owned by #53; battery guidance by #99; custom audio by #76; purchase restore by #75; post-v1.0 language/theme/data controls by their dedicated issues.
+- The missed-call toggle is complete (#53, PR #108). Battery guidance is owned by #99 (open PR #112), purchase restore by #75, custom audio by #76 (post-v1.0) and language/theme/data controls by their dedicated post-v1.0 issues.
 
 ## Onboarding and demo
 
@@ -253,16 +258,17 @@ Tracked and physically accepted in #29 before closure.
 
 - Onboarding includes 1 demo call.
 - New installation has exactly 2 free configurable calls after demo.
-- Demo and unanswered timeout do not consume a free call.
-- Answer or Decline consumes exactly one free use.
-- Capability failure, cancelled scheduling or configuration changes do not consume a free call.
+- The demo never consumes a free call.
+- After a normal call has properly started (`IncomingCallService` started and alerting began), **Answer, Decline or unanswered Timeout each consume exactly one free use**. Timeout consumes because the user already received the exit-call value without answering (owner decision, re-confirmed 2026-11-29; #37).
+- Cancelling before the call starts, scheduling/editing/cancelling a schedule, capability failures and failed delivery do not consume a free call.
+- Consumption happens once per call through one idempotent call-outcome recorder keyed by a per-call `callId`: the first terminal outcome wins; duplicates, races, Activity recreation and process restarts never consume twice (#121, foundation of #74).
 - At 0 free uses, usable call execution is gated behind Premium.
 - Local persistence is sufficient for the free counter in v1.0; clear-data/reinstall reset is an accepted tradeoff.
 - Premium is a non-consumable one-time Google Play purchase.
 - Google Play owned-purchase state is authoritative when synchronization is available.
-- Working price direction: 4.99 USD / 4.99 EUR with Play-localized pricing; PLN may use a regional value such as 14.99 PLN.
+- Working price direction: 4.99 USD / 4.99 EUR in Play Console with Play-localized regional pricing (for example about 14.99 PLN). The app shows only the formatted price returned by Google Play and never hard-codes a price.
 
-Tracked in #74/#75/#77.
+Tracked in #121 → #74 → #75 → #77, validated by #113.
 
 ## Language and localization
 
@@ -280,6 +286,7 @@ Tracked in #31/#32.
 - iOS, if pursued, is a separate native Swift/SwiftUI implementation.
 - Do not protect an arbitrary release date by cutting required quality.
 - Google Play readiness includes capability-policy review, billing, privacy/data-safety, store assets, testing-track requirements, release AAB verification and final P0 regression.
+- The v1.0 scope and order are the owner-accepted plan in `docs/process/BACKLOG.md` (2026-11-29). Closed testing (at least 12 testers for 14 consecutive days for a new personal developer account) starts as soon as a stable release AAB with the core call flow exists, while Billing work continues.
 - Final Go/No-Go is explicit.
 
 Tracked in #28/#78.
@@ -289,6 +296,9 @@ Tracked in #28/#78.
 - GitHub Issues are the source of truth for actionable work.
 - Markdown under `docs/` is the living architecture/product/process documentation.
 - Versioned DOCX specifications are historical snapshots unless explicitly refreshed.
+- Code may be written by an agent through reviewed pull requests; the owner reviews, tests on the physical device and merges (owner decision 2026-11-29).
+- GitHub Actions CI (`.github/workflows/android-ci.yml`: unit tests, lint, debug build) must be green before merge. CI does not replace physical testing.
+- Physical test cases live in `docs/testing/REGRESSION_SUITE.md`; issue #9 records each execution.
 - Keep one large task or at most two small tasks active at once.
 - New ideas enter Backlog/Icebox instead of interrupting the active milestone.
 - Prefer controlled refactors protected by targeted regression over broad rewrites.
