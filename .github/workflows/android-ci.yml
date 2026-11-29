@@ -1,0 +1,115 @@
+# Android CI for ExitCall.
+#
+# Compiles the app, runs JVM unit tests and Android lint on every pull request and on
+# every push to main. Instrumentation tests (app/src/androidTest) and physical-device
+# behaviour (alarms, notifications, Full Screen Intent, lock screen, audio routing) are
+# NOT covered here; they stay in docs/testing/REGRESSION_SUITE.md and issue #9.
+#
+# Every third-party action is pinned to a full commit SHA; the comment names the tag.
+
+name: Android CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Unit tests, lint and debug build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # gradle/gradle-daemon-jvm.properties requests a JDK 25 daemon. Providing JDK 25 as
+      # JAVA_HOME satisfies that criterion without a toolchain download during the build.
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # Installs command-line tools and accepts the SDK licences. The compileSdk platform
+      # (release(37)) and AGP's default build-tools are installed by AGP on demand, so the
+      # workflow does not hard-code SDK repository package names.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+
+      # The open-source "basic" cache provider is used deliberately instead of the default
+      # proprietary "enhanced" provider. Wrapper validation stays enabled (default).
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      # --continue lets lint and the debug build run even when a unit test fails, so one
+      # CI run reports every problem. The step still fails if any task fails.
+      - name: Unit tests, lint and debug build
+        run: ./gradlew --stacktrace --continue testDebugUnitTest lintDebug assembleDebug
+
+      - name: Summarize unit tests and lint
+        if: success() || failure()
+        run: python3 .github/scripts/summarize_reports.py
+
+      # Input for docs/process/RELEASE_CHECKLIST.md: the versions actually resolved for the
+      # release runtime classpath (the in-app open-source notices must match these).
+      - name: Release runtime dependency report
+        if: success() || failure()
+        run: ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath | tee release-runtime-dependencies.txt
+
+      - name: Upload unit test reports
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload lint report
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload dependency report
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-runtime-dependencies
+          path: release-runtime-dependencies.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Signed with the runner's throwaway debug key: installing it over a locally built
+      # debug build requires uninstalling first (different signature).
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exitcall-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 7

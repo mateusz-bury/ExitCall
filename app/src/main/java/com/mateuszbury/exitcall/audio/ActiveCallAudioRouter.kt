@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executor
 
@@ -139,6 +140,7 @@ class ActiveCallAudioRouter(
         started = false
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
     private fun selectModernRoute(route: AudioRoute): Boolean {
         val device = when (route) {
             AudioRoute.PHONE -> preferredPhoneDevice()
@@ -184,6 +186,7 @@ class ActiveCallAudioRouter(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
     private fun restoreModernRoute() {
         val previousDevice = previousCommunicationDeviceId
             ?.let { previousId ->

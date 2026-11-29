@@ -17,7 +17,7 @@ Maintained behavior includes:
 - exact-alarm permission restoration can recreate the same future alarm,
 - expired calls are not replayed late,
 - firing consumes the persisted scheduled state,
-- ringtone/vibration/ring-duration settings are captured when scheduling so later global changes do not mutate an already pending call.
+- ringtone/vibration/ring-duration settings and the missed-call toggle are captured when scheduling so later global changes do not mutate an already pending call.
 
 ## Scope and ownership
 
@@ -29,7 +29,8 @@ v1.0 supports **one pending scheduled ExitCall at a time**.
 2. `AppSettings` snapshot for the pending call:
    - ringtone URI/name,
    - vibration,
-   - ring duration.
+   - ring duration,
+   - missed-call notification enabled/disabled (PR #108).
 
 The persisted trigger is the durable source of truth for whether a future call should exist. `AlarmManager` is the OS execution mechanism, not the durable source of truth.
 
@@ -115,6 +116,8 @@ When the alarm fires:
 
 If a legacy scheduled record has no settings snapshot, the service falls back to current `AppSettingsStore` values rather than failing delivery.
 
+Known gap (2026-11-29 audit, #119): step 4 is not guarded. If Android refuses the service start (`ForegroundServiceStartNotAllowedException`, `SecurityException`) or cannot resolve the service, the receiver crashes after the schedule was already consumed, nothing rings and the user is not told. Consuming first is correct (no late replay); the failure must become visible instead of silent.
+
 ## Configuration semantics
 
 A scheduled call intentionally combines two time semantics:
@@ -159,6 +162,8 @@ There is no catch-up call for a timestamp that passed while the device was unava
 Direct Boot support covers scheduler metadata, including the settings snapshot required for scheduled alert behavior, and alarm re-registration.
 
 Normal caller configuration and the regular service/activity UI remain in the credential-protected design. A trigger before first unlock is not claimed as a fully supported end-to-end v1.0 scenario unless separately validated.
+
+What happens today (#120): recovery on `LOCKED_BOOT_COMPLETED` only touches device-protected storage and re-registers the alarm safely. `CallAlarmReceiver`, `IncomingCallService` and `IncomingCallActivity` are not direct-boot aware, so an alarm that fires before the first unlock cannot run ExitCall code: nothing rings and nothing crashes. After unlock, recovery finds the trigger in the past and discards it, so the call is lost without notice. Marking only the receiver direct-boot aware would not help: the service reads credential-protected `CallConfigStore`/`AppSettingsStore`, which throw before unlock. The product decision is tracked in #120 and observed with TC-062.
 
 ## App-start recovery fallback
 
@@ -215,7 +220,7 @@ Former `com.example.exitcall` development builds are a different Android app ide
 
 ## Regression coverage
 
-Issue #9 is the maintained physical regression suite. Scheduler-relevant coverage should include:
+Scheduler cases live in `docs/testing/REGRESSION_SUITE.md` (sections C and D: TC-022 to TC-034 and TC-063, plus TC-061/TC-062); issue #9 records each run. Scheduler-relevant coverage includes:
 
 - future schedule creation,
 - edit/reschedule replacement,

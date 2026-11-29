@@ -43,7 +43,7 @@
     <string name="onboarding_trial_demo_body">One onboarding demo is included and never uses a free call.</string>
     <string name="onboarding_trial_free_title">Free configurable ExitCalls</string>
     <string name="onboarding_trial_free_body">Two real ExitCalls are included before the one-time Premium unlock.</string>
-    <string name="onboarding_trial_rules">Answer or Decline uses one free call. A timeout does not. Scheduling or editing a call does not use one either.</string>
+    <string name="onboarding_trial_rules">Answering, declining or letting a call ring out uses one free call. Scheduling, editing or cancelling a call does not use one.</string>
 
     <string name="onboarding_ready_title">Try your demo call</string>
     <string name="onboarding_ready_body">Answer the call to hear a calm, guided voice. Hang up when you are ready to finish setup. This demo never uses a free call.</string>
