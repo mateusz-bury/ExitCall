@@ -43,12 +43,13 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      # compileSdk/targetSdk are 37. Install that platform explicitly; AGP installs any
-      # other missing component (for example its default build-tools) on demand.
+      # Installs command-line tools and accepts the SDK licences. The compileSdk platform
+      # (release(37)) and AGP's default build-tools are installed by AGP on demand, so the
+      # workflow does not hard-code SDK repository package names.
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: 'platform-tools platforms;android-37'
+          packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
 
       # The open-source "basic" cache provider is used deliberately instead of the default
@@ -58,14 +59,20 @@ jobs:
         with:
           cache-provider: basic
 
+      # --continue lets lint and the debug build run even when a unit test fails, so one
+      # CI run reports every problem. The step still fails if any task fails.
       - name: Unit tests, lint and debug build
-        run: ./gradlew --stacktrace testDebugUnitTest lintDebug assembleDebug
+        run: ./gradlew --stacktrace --continue testDebugUnitTest lintDebug assembleDebug
+
+      - name: Summarize unit tests and lint
+        if: success() || failure()
+        run: python3 .github/scripts/summarize_reports.py
 
       # Input for docs/process/RELEASE_CHECKLIST.md: the versions actually resolved for the
       # release runtime classpath (the in-app open-source notices must match these).
       - name: Release runtime dependency report
         if: success() || failure()
-        run: ./gradlew :app:dependencies --configuration releaseRuntimeClasspath > release-runtime-dependencies.txt
+        run: ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath | tee release-runtime-dependencies.txt
 
       - name: Upload unit test reports
         if: success() || failure()
