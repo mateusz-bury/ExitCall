@@ -135,5 +135,9 @@
     <string name="licenses_url_fallback">If the link does not open, visit apache.org/licenses/LICENSE-2.0.</string>
     <string name="licenses_link_failure">Could not open the license link. Visit apache.org/licenses/LICENSE-2.0.</string>
     <string name="licenses_scope_note">Inventory source: production dependencies in app/build.gradle.kts and gradle/libs.versions.toml. Test, debug and build-only tooling are excluded.</string>
+    <string name="scheduled_call_failed_channel_name">Scheduled call problems</string>
+    <string name="scheduled_call_failed_channel_description">Shown when Android prevents a scheduled ExitCall from starting</string>
+    <string name="scheduled_call_failed_title">Scheduled ExitCall couldn\'t start</string>
+    <string name="scheduled_call_failed_body">Android didn\'t let the scheduled call start. Open ExitCall to check notifications and battery settings, or start a call now.</string>
 </resources>
 
