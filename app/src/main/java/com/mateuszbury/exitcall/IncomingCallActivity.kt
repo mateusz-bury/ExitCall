@@ -32,8 +32,8 @@ import com.mateuszbury.exitcall.ui.theme.ExitCallTheme
  *
  * Runs in its own task, excluded from Recents (`taskAffinity=""`, `excludeFromRecents` in the
  * manifest). Every way of ending a call removes that task, so the user returns to the app or
- * launcher they were using, never to ExitCall Home (#116). The visible screen survives
- * Activity recreation (#117).
+ * launcher they were using; ExitCall Home appears only if ExitCall itself was in use (#116).
+ * The visible screen survives Activity recreation (#117).
  */
 class IncomingCallActivity : ComponentActivity() {
 
