@@ -1,11 +1,11 @@
 # ExitCall Technical Documentation v1.6
 
 **Status:** living technical documentation  
-**Baseline date:** 2026-09-08  
+**Baseline date:** 2026-11-29  
 **Platform:** Android  
 **Production application ID:** `com.mateuszbury.exitcall`
 
-This document describes the v1.0 implementation baseline after the P2 call/audio work through PR #97, completed onboarding/demo work in PR #98, the Home dashboard foundation in PR #105 and Settings information surfaces in PR #106.
+This document describes the v1.0 implementation baseline after the P2 call/audio work through PR #97, completed onboarding/demo work in PR #98, the Home dashboard foundation in PR #105, Settings information surfaces in PR #106, the missed-call notification in PR #108 and the first-run caller reset in PR #111. Known gaps found by the 2026-11-29 audit are listed in section 16 and in `docs/audits/CODE_AUDIT_2026-11-29.md`.
 
 Versioned DOCX files under `docs/specifications/` remain historical specification snapshots. This Markdown document is the current technical source of truth.
 
@@ -42,9 +42,10 @@ Current merged implementation covers:
 - Settings tutorial replay that finishes without launching another demo,
 - production Home dashboard backed by current call/configuration/readiness state,
 - privacy, safe-use, support, About and open-source notices screens,
-- consistent main-app back navigation/header presentation.
+- consistent main-app back navigation/header presentation,
+- configurable missed-call notification after an unanswered timeout (PR #108).
 
-PR #98 completed demo lifecycle hardening, PR #105 delivered the first Home dashboard slice and PR #106 completed Settings information/notices. Important remaining areas include missed-call notification (#53), custom local audio (#76), trial/Premium ownership (#74/#75/#77), battery guidance (#99) and broader regression/OEM verification.
+Important remaining v1.0 areas are the call-surface hardening from the 2026-11-29 audit (#116–#119), battery guidance (#99, open PR #112), the Play policy review (#28), the call-outcome recorder and trial/Premium ownership (#121 → #74 → #75 → #77) and the release gate (#78). Custom local audio (#76) is post-v1.0.
 
 ---
 
@@ -197,7 +198,8 @@ Global call settings source of truth:
 - ringtone URI,
 - ringtone display name,
 - vibration enabled/disabled,
-- ring duration seconds.
+- ring duration seconds,
+- missed-call notification enabled/disabled (PR #108).
 
 `RingDuration` rules:
 
@@ -213,7 +215,7 @@ Global call settings source of truth:
 Device-protected scheduled state:
 
 - future trigger timestamp,
-- scheduled `AppSettings` snapshot: ringtone URI/name, vibration and ring duration.
+- scheduled `AppSettings` snapshot: ringtone URI/name, vibration, ring duration and the missed-call toggle.
 
 A scheduled call therefore has intentional snapshot semantics for alert behavior while caller identity remains current-at-delivery.
 
@@ -442,6 +444,8 @@ Behavior:
 
 Trigger and settings snapshot live in device-protected storage so recovery does not lose scheduled alert semantics.
 
+Delivery itself is not direct-boot aware: `CallAlarmReceiver`, `IncomingCallService` and `IncomingCallActivity` cannot run before the first unlock, so a call due in that window does not ring and is discarded as expired after unlock (#120).
+
 ---
 
 ## 14. Android capability policy
@@ -522,6 +526,13 @@ The Activity also listens for `ACTION_CALL_FINISHED` and closes only while still
 
 Answer starts/reuses `IncomingCallActivity` with `EXTRA_START_ACTIVE = true` and `CLEAR_TOP | SINGLE_TOP` semantics. This remains the duplicate-Active-call prevention mechanism.
 
+### Known gaps (2026-11-29 audit)
+
+- The call Activity shares the main task affinity and ends with `finish()`, so ending a call can reveal ExitCall Home and the call screen stays in Recents (#116).
+- The visible call screen is not saved across Activity recreation; uiMode/font changes or process death can rebuild a stale Incoming screen (#117).
+- The terminal outcome (Answer, Decline, Timeout) is decided in several places without a per-call identity; the Activity stops the service identically for Answer and Decline. A single idempotent recorder keyed by `callId` is required before any trial consumption (#121).
+- Debug logs, including the caller name, are written in release builds (#118).
+
 ---
 
 ## 17. Active Call lifecycle, controls and audio
@@ -549,7 +560,7 @@ PR #97 device evidence:
 - Bluetooth ringtone no longer duplicated through the phone speaker,
 - playback Mute/unmute accepted.
 
-Explicit Phone ↔ Speaker ↔ Bluetooth switching, wired-device removal/fallback and full cleanup remain tracked as physical verification in #21.
+#21 was closed on 2026-09-08. Explicit Phone ↔ Speaker ↔ Bluetooth switching, wired-device removal/fallback and full cleanup remain a physical check: TC-050 in `docs/testing/REGRESSION_SUITE.md`.
 
 ---
 
@@ -597,6 +608,10 @@ Current declared permissions include:
 - `FOREGROUND_SERVICE_MEDIA_PLAYBACK`
 - `USE_FULL_SCREEN_INTENT`
 - `POST_NOTIFICATIONS`
+- `MODIFY_AUDIO_SETTINGS` (Active Call routing)
+- `BLUETOOTH` with `maxSdkVersion="30"` (legacy Bluetooth SCO routing)
+
+`IncomingCallService` declares `android:foregroundServiceType="mediaPlayback"`; its Play Console declaration is part of #28.
 
 Runtime components:
 
@@ -640,16 +655,15 @@ Physical-device testing remains essential because ExitCall depends on Android/OE
 
 Current test assets:
 
-- maintained physical regression suite in #9,
-- phone-number and ring-duration unit tests,
-- three onboarding/tutorial-gate instrumentation tests introduced with PR #98,
+- physical regression cases in `docs/testing/REGRESSION_SUITE.md` (TC-001 to TC-063), with executions recorded in #9,
+- JVM unit tests for phone-number handling and ring duration, run by CI on every pull request,
+- GitHub Actions CI (`.github/workflows/android-ci.yml`): `testDebugUnitTest`, `lintDebug` (0 errors required) and `assembleDebug`, plus the release runtime dependency report,
+- three onboarding/tutorial-gate instrumentation tests from PR #98 (they build since PR #115 but are not run in CI, which has no emulator),
 - reboot/scheduler physical verification on the primary Motorola hardware,
 - PR #97 user acceptance for earpiece demo output, Bluetooth ringtone isolation and playback Mute,
 - PR #98 onboarding/demo audit and device checklist.
 
-Targeted physical coverage still needs recorded results for the remaining #21 route matrix plus #59 portrait and #8 FSI-fallback checks where supported. Settings information screens added in PR #106 require a basic navigation, scrolling and external-destination pass as part of normal regression.
-
-#9 is the release regression gate and still needs stale expectations corrected and a full execution record. #25 remains open for broader automated persistence/scheduler/state coverage. #26 remains open for the OEM/device matrix.
+Targeted physical coverage still needs recorded results for the route matrix (TC-050), portrait (TC-041, #59) and FSI fallback (TC-039, #8). #25 owns broader automated coverage; for v1.0 only the trial/outcome logic tests (#121/#74) are in scope. #26 owns the full OEM matrix (post-v1.0).
 
 ---
 
@@ -672,15 +686,15 @@ Current baseline:
 
 ## 24. Current technical frontier
 
-Recommended order:
+The ordered v1.0 plan is maintained in `docs/process/BACKLOG.md` (owner-accepted 2026-11-29). In short:
 
-1. Implement #53 missed-call notification and its Settings owner.
-2. Continue with #76 local custom audio.
-3. Add local trial/access gating in #74, then integrate Premium ownership/restore through #75/#77.
-4. Record focused Phone/Speaker/Bluetooth, portrait and capability-fallback results in #21/#59/#8.
-5. Refresh and execute #9 against the current merged baseline.
+1. Close out reliability: #99 (open PR #112), #8 and #59 by verification, call-surface hardening #116–#119, decision on #120.
+2. Review Google Play policy early (#28): FSI is expected to be revoked for Play installs on Android 14+, the `mediaPlayback` foreground-service type needs a declaration, exact-alarm policy.
+3. Refresh dependencies before Billing (#122).
+4. Monetization: #121 call-outcome recorder, then #74 trial, #75 Billing, #77 paywall, #113 validation.
+5. Release package and Go/No-Go (#78), with closed testing started as soon as a stable AAB with the core call flow exists.
 
-Keep #53 isolated from Decline, Answer and demo behavior: only an enabled setting plus a genuine unanswered production timeout may create the missed-call notification. Settings tracker #23 remains an integration map; implementation stays in its owning child issues.
+Keep #121 isolated from presentation: one recorder decides the terminal outcome per `callId`, and every surface reports to it. Settings tracker #23 remains an integration map; implementation stays in its owning child issues.
 
 ---
 
