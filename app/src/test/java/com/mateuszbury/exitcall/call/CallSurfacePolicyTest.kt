@@ -80,6 +80,12 @@ class CallSurfacePolicyTest {
     }
 
     @Test
+    fun leavingByUserChoiceEndsOnlyAnActiveCall() {
+        assertTrue(CallSurfacePolicy.endsCallWhenUserLeaves(CallScreen.ACTIVE_CALL))
+        assertFalse(CallSurfacePolicy.endsCallWhenUserLeaves(CallScreen.INCOMING_CALL))
+    }
+
+    @Test
     fun savedScreenNamesRoundTrip() {
         CallScreen.entries.forEach { screen ->
             assertEquals(screen, CallSurfacePolicy.restoredScreen(screen.name))

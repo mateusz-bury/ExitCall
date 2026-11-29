@@ -58,6 +58,16 @@ object CallSurfacePolicy {
         return screen == CallScreen.INCOMING_CALL
     }
 
+    /**
+     * Leaving an Active Call by user choice (Home, Recents, opening another app) ends it:
+     * the call surface is excluded from Recents and has no ongoing notification, so there is
+     * no way back to a call left running in the background (#116). An incoming call keeps
+     * ringing, because its notification still offers Answer and Decline.
+     */
+    fun endsCallWhenUserLeaves(screen: CallScreen): Boolean {
+        return screen == CallScreen.ACTIVE_CALL
+    }
+
     /** Reads a value written by `onSaveInstanceState`; a missing or unknown value means "not restored". */
     fun restoredScreen(savedName: String?): CallScreen? {
         return CallScreen.entries.firstOrNull { it.name == savedName }

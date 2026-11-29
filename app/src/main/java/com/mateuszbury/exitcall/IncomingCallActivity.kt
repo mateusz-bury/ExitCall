@@ -164,6 +164,22 @@ class IncomingCallActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Home, Recents or opening another app while the Active Call is shown ends the call: the
+     * call task is excluded from Recents and the call has no ongoing notification, so a call
+     * left running in the background could not be reached again and would keep the
+     * communication audio mode. Screen-off, the notification shade and an incoming real
+     * phone call do not trigger this callback.
+     */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+
+        if (CallSurfacePolicy.endsCallWhenUserLeaves(currentScreen)) {
+            ExitCallLog.d { "Active call ended because the user left the call screen" }
+            endActiveCall()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_CALL_SCREEN, currentScreen.name)
